@@ -1,8 +1,8 @@
 """Shared helpers for the case 2 scripts: constants, robot physics, scripts.
 
 - constants: joint count/names and the CSV column names.
-- `UR10e`: numpy-only kinematics and dynamics (FK, Jacobian, gravity, mass
-  matrix, Coriolis) usable as physics features for the gap model.
+- `UR10e` and `UR5e`: numpy-only kinematics and dynamics (FK, Jacobian, gravity,
+  mass matrix, Coriolis) usable as physics features for the gap model.
 - URScript helpers: load a `.script`, read/replace its `vel`/`acc` parameters.
 """
 from __future__ import annotations
@@ -50,36 +50,7 @@ def frame_dt(df) -> float:
     return float(np.median(np.diff(df[TIME_COL].to_numpy(dtype=float))))
 
 
-# --- UR10e kinematics and dynamics (numpy only) ------------------------------
-# UR10e parameters, from Universal Robots "DH Parameters for calculations of
-# kinematics and dynamics" (universal-robots.com). Standard (classic) DH.
-#   joint i rotates by q[i] about z of the previous frame.
-_A = np.array([0.0, -0.6127, -0.57155, 0.0, 0.0, 0.0])          # link length a [m]
-_D = np.array([0.1807, 0.0, 0.0, 0.17415, 0.11985, 0.11655])    # link offset d [m]
-_ALPHA = np.array([np.pi / 2, 0.0, 0.0, np.pi / 2, -np.pi / 2, 0.0])  # twist [rad]
-
-_MASS = np.array([7.369, 13.051, 3.989, 2.1, 1.98, 0.615])      # link masses [kg]
-
-# Centre of mass of each link, in that link's DH frame [m].
-_COM = np.array([
-    [0.021, 0.000, 0.027],
-    [0.380, 0.000, 0.158],
-    [0.240, 0.000, 0.068],
-    [0.000, 0.007, 0.018],
-    [0.000, 0.007, 0.018],
-    [0.000, 0.000, -0.026],
-])
-
-# Inertia tensor of each link about its centre of mass, in the link frame [kg m^2].
-_INERTIA = np.array([
-    [[0.0341, 0.0000, -0.0043], [0.0000, 0.0353, 0.0001], [-0.0043, 0.0001, 0.0216]],
-    [[0.0281, 0.0001, -0.0156], [0.0001, 0.7707, 0.0000], [-0.0156, 0.0000, 0.7694]],
-    [[0.0101, 0.0001, 0.0092], [0.0001, 0.3093, 0.0000], [0.0092, 0.0000, 0.3065]],
-    [[0.0030, 0.0000, 0.0000], [0.0000, 0.0022, -0.0002], [0.0000, -0.0002, 0.0026]],
-    [[0.0030, 0.0000, 0.0000], [0.0000, 0.0022, -0.0002], [0.0000, -0.0002, 0.0026]],
-    [[0.0000, 0.0000, 0.0000], [0.0000, 0.0004, 0.0000], [0.0000, 0.0000, 0.0003]],
-])
-
+# --- UR e-series kinematics and dynamics (numpy only) ------------------------
 _G = 9.80665  # gravity [m/s^2]
 
 
@@ -95,8 +66,39 @@ class UR10e:
         ur.coriolis(q, qd)                  # (6,) Coriolis + centrifugal torque
 
     `gravity(q)` and `diag(mass_matrix(q))` are cheap per-pose features for the
-    gap model.
+    gap model. `UR5e` below is the same math with the UR5e parameters; subclass
+    the same way for another arm.
+
+    UR10e parameters, from Universal Robots "DH Parameters for calculations of
+    kinematics and dynamics" (universal-robots.com). Standard (classic) DH:
+    joint i rotates by q[i] about z of the previous frame.
     """
+
+    A = np.array([0.0, -0.6127, -0.57155, 0.0, 0.0, 0.0])          # link length a [m]
+    D = np.array([0.1807, 0.0, 0.0, 0.17415, 0.11985, 0.11655])    # link offset d [m]
+    ALPHA = np.array([np.pi / 2, 0.0, 0.0, np.pi / 2, -np.pi / 2, 0.0])  # twist [rad]
+
+    MASS = np.array([7.369, 13.051, 3.989, 2.1, 1.98, 0.615])      # link masses [kg]
+
+    # Centre of mass of each link, in that link's DH frame [m].
+    COM = np.array([
+        [0.021, 0.000, 0.027],
+        [0.380, 0.000, 0.158],
+        [0.240, 0.000, 0.068],
+        [0.000, 0.007, 0.018],
+        [0.000, 0.007, 0.018],
+        [0.000, 0.000, -0.026],
+    ])
+
+    # Inertia tensor of each link about its centre of mass, in the link frame [kg m^2].
+    INERTIA = np.array([
+        [[0.0341, 0.0000, -0.0043], [0.0000, 0.0353, 0.0001], [-0.0043, 0.0001, 0.0216]],
+        [[0.0281, 0.0001, -0.0156], [0.0001, 0.7707, 0.0000], [-0.0156, 0.0000, 0.7694]],
+        [[0.0101, 0.0001, 0.0092], [0.0001, 0.3093, 0.0000], [0.0092, 0.0000, 0.3065]],
+        [[0.0030, 0.0000, 0.0000], [0.0000, 0.0022, -0.0002], [0.0000, -0.0002, 0.0026]],
+        [[0.0030, 0.0000, 0.0000], [0.0000, 0.0022, -0.0002], [0.0000, -0.0002, 0.0026]],
+        [[0.0000, 0.0000, 0.0000], [0.0000, 0.0004, 0.0000], [0.0000, 0.0000, 0.0003]],
+    ])
 
     def __init__(self, payload: float = 0.0):
         """Args:
@@ -124,7 +126,7 @@ class UR10e:
         q = np.asarray(q, dtype=float)
         frames = [np.eye(4)]
         for i in range(6):
-            frames.append(frames[-1] @ self._dh(q[i], _A[i], _D[i], _ALPHA[i]))
+            frames.append(frames[-1] @ self._dh(q[i], self.A[i], self.D[i], self.ALPHA[i]))
         return frames
 
     def fk(self, q) -> np.ndarray:
@@ -174,10 +176,10 @@ class UR10e:
         terms = []
         for i in range(6):
             R = frames[i + 1][:3, :3]                      # base <- link frame
-            com = frames[i + 1] @ np.append(_COM[i], 1.0)  # COM in base frame
+            com = frames[i + 1] @ np.append(self.COM[i], 1.0)  # COM in base frame
             J = self._point_jacobian(frames, com[:3], up_to=i + 1)
-            I_base = R @ _INERTIA[i] @ R.T
-            terms.append((_MASS[i], J[:3], J[3:], I_base))
+            I_base = R @ self.INERTIA[i] @ R.T
+            terms.append((self.MASS[i], J[:3], J[3:], I_base))
         if self.payload > 0.0:
             J = self._point_jacobian(frames, frames[6][:3, 3], up_to=6)
             terms.append((self.payload, J[:3], J[3:], np.zeros((3, 3))))
@@ -221,6 +223,54 @@ class UR10e:
                     christoffel = 0.5 * (dM[i, k, j] + dM[j, k, i] - dM[k, i, j])
                     c[k] += christoffel * qd[i] * qd[j]
         return c
+
+
+class UR5e(UR10e):
+    """UR5e: the same math as `UR10e`, with the UR5e parameters.
+
+    From Universal_Robots_ROS2_Description (branch `rolling`), `config/ur5e/
+    default_kinematics.yaml` and `config/ur5e/physical_parameters.yaml`, mapped
+    back into the UR "DH Parameters for calculations of kinematics and dynamics"
+    frames the yaml comments refer to. `ALPHA` is inherited: the DH twists are
+    the same across the e-series.
+    """
+
+    A = np.array([0.0, -0.425, -0.3922, 0.0, 0.0, 0.0])            # link length a [m]
+    D = np.array([0.1625, 0.0, 0.0, 0.1333, 0.0997, 0.0996])       # link offset d [m]
+
+    MASS = np.array([3.761, 8.058, 2.846, 1.37, 1.3, 0.365])       # link masses [kg]
+
+    # Centre of mass of each link, in that link's DH frame [m].
+    COM = np.array([
+        [0.0000, -0.02561, 0.001930],
+        [0.2125, 0.00000, 0.113360],
+        [0.1500, 0.00000, 0.026500],
+        [0.0000, -0.00180, 0.016340],
+        [0.0000, 0.00180, 0.016340],
+        [0.0000, 0.00000, -0.001159],
+    ])
+
+    # Inertia tensor of each link about its centre of mass, in the link frame [kg m^2].
+    INERTIA = np.array([
+        [[0.00700210, 0.00000073, -0.00001053],
+         [0.00000073, 0.00648091, 0.00049994],
+         [-0.00001053, 0.00049994, 0.00657286]],
+        [[0.01505885, -0.00005400, 0.00000563],
+         [-0.00005400, 0.33388086, -0.00000181],
+         [0.00000563, -0.00000181, 0.33247207]],
+        [[0.00399632, -0.00001365, 0.00137272],
+         [-0.00001365, 0.07879254, -0.00000660],
+         [0.00137272, -0.00000660, 0.07848510]],
+        [[0.00165491, -0.00000282, -0.00000438],
+         [-0.00000282, 0.00135962, 0.00010157],
+         [-0.00000438, 0.00010157, 0.00126279]],
+        [[0.00135617, -0.00000274, 0.00000444],
+         [-0.00000274, 0.00127827, -0.00005048],
+         [0.00000444, -0.00005048, 0.00096614]],
+        [[0.00018694, 0.00000006, -0.00000017],
+         [0.00000006, 0.00018908, -0.00000092],
+         [-0.00000017, -0.00000092, 0.00025756]],
+    ])
 
 
 # --- URScript helpers --------------------------------------------------------

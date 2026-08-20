@@ -78,13 +78,13 @@ distillation.
 | `send.py` | send a URScript (or a `servoj` path) to the robot, run it, record it |
 | `analysis.py` | `Recording` (shared CSV loader) + per-joint stats and a current plot |
 | `common.py` | `segments`: split a recording into waypoint-to-waypoint moves |
-| `dynamics.py` | `Dynamics` interface + `UR10eDynamics`: candidate target torque/current |
+| `dynamics.py` | `Dynamics` interface + `UR5eDynamics`: candidate target torque/current |
 | `train_distillation_model.py` | `DistillModel` interface + `LinearModel`: predict the actual channels |
 | `metrics.py` | `EvaluationMetric` interface + `CurrentGapMetric`: the per-row `score` to minimize |
 | `preprocess.py` | `Preprocess` interface: reshape data into and out of the learners |
 | `train_rla.py` | Gym envs over the models; trains a PPO agent (`GapEnv` params, `PathEnv` path) |
 | `run.py` | ask the trained agent for a better motion, write the optimized script or path |
-| `utils.py` | constants, UR10e physics (FK, Jacobian, gravity, mass matrix, Coriolis), URScript load/edit |
+| `utils.py` | constants, UR5e/UR10e physics (FK, Jacobian, gravity, mass matrix, Coriolis), URScript load/edit |
 
 `scripts/` holds the URScript motions, `models/` the trained models, `data/` the
 recordings.
@@ -104,9 +104,10 @@ actuals, `EvaluationMetric` scores them.
   `LinearModel` predicting `actual_current` from `[target_current, qd, qdd, pos,
   vel, acc, joint]`. Change the features (`_row_features`), the predicted channel
   (`predicts`), or the whole model.
-- **`Dynamics`** (`dynamics.py`): `UR10eDynamics`, `tau = M(q)qdd + g(q)`,
+- **`Dynamics`** (`dynamics.py`): `UR5eDynamics`, `tau = M(q)qdd + g(q)`,
   `current = tau/Kt` (Coriolis dropped); `vel`/`acc` deg/s to rad/s. Override
-  `current(q, qd, qdd)` for friction, Coriolis, identified parameters.
+  `current(q, qd, qdd)` for friction, Coriolis, identified parameters, or point
+  `ROBOT` at another arm (`UR10eDynamics` is the same model on a UR10e).
 - **`EvaluationMetric`** (`metrics.py`): `CurrentGapMetric`, `|actual_current -
   target_current|` summed over joints. Change `needs`/`per_row` for overshoot,
   jerk, a weighted mix.
@@ -118,8 +119,11 @@ actuals, `EvaluationMetric` scores them.
   `path` action = `[accel_frac, decel_frac, speed]`, replaying the recorded
   trajectory at a trapezoidal speed profile. Change `observe`, the `OBJECTIVE`
   weights, or the action.
-- `utils.UR10e` supplies the robot physics (FK, Jacobian, gravity, mass matrix,
-  Coriolis) for `Dynamics` and as `DistillModel` features.
+- `utils.UR5e` supplies the robot physics (FK, Jacobian, gravity, mass matrix,
+  Coriolis) for `Dynamics` and as `DistillModel` features. Parameters come from
+  Universal Robots' `Universal_Robots_ROS2_Description` (`config/ur5e`);
+  `utils.UR10e` holds the UR10e set, and another arm is a subclass overriding the
+  parameter arrays.
 
 ## Tiers
 
@@ -132,5 +136,11 @@ actuals, `EvaluationMetric` scores them.
   the `Dynamics` torque model (friction, Coriolis, identified parameters), and beat
   a fixed baseline's score.
 - **Diamond, push to real:** shape the servoj path (path mode) and transfer to a
-  real UR10e, refit the `DistillModel`/`Dynamics` on the real recordings, and close
+  real UR5e, refit the `DistillModel`/`Dynamics` on the real recordings, and close
   the sim-to-real loop until the robot measurably improves.
+
+**A note on the supplied data.** The recordings in `data/`, the `models/distill.pkl`
+built from them and the `Kt` fit in `dynamics.fit_kt` all come from a UR10e, while
+`Dynamics` now models a UR5e. The two disagree, so re-record on a UR5e (or a `UR5`
+URSim) and redo step 1 before reading anything into the sim-to-real numbers. To work
+with the old recordings instead, point `default_dynamics` back at `UR10eDynamics`.

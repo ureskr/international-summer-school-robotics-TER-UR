@@ -1,10 +1,10 @@
 """Commanded torque and current for a candidate motion, without re-running URSim.
 
 For a move (fixed joint geometry) and a candidate speed profile, produces the
-commanded trajectory (q, qd, qdd) and the commanded joint current, from the UR10e
+commanded trajectory (q, qd, qdd) and the commanded joint current, from the arm's
 inverse dynamics:
 
-    tau     = M(q) qdd + g(q)          (utils.UR10e; Coriolis dropped by default)
+    tau     = M(q) qdd + g(q)          (utils.UR5e; Coriolis dropped by default)
     current = tau / Kt                 (Kt fit from the recording: moment / current)
 
 Units: the ``vel``/``acc`` registers (and the URScript numbers) are deg/s and
@@ -24,8 +24,8 @@ from abc import ABC, abstractmethod
 import numpy as np
 import pandas as pd
 
-from utils import (ACC_COL, N_JOINTS, TIME_COL, VEL_COL, UR10e, get_block,
-                   joint_cols)
+from utils import (ACC_COL, N_JOINTS, TIME_COL, VEL_COL, UR5e, UR10e,
+                   get_block, joint_cols)
 
 DEG2RAD = np.pi / 180.0
 MAX_JOINT_SPEED = np.pi          # rad/s: URScript clamps a movej speed to this
@@ -126,10 +126,15 @@ class UR10eDynamics(Dynamics):
     a grid along each move's geometry (they do not depend on the speed profile) and
     interpolated per candidate. Coriolis is dropped (small here, and its finite
     difference is expensive); add it in a subclass if you need it.
+
+    ``ROBOT`` is the arm the torque model uses; override it for another arm (see
+    ``UR5eDynamics``).
     """
 
+    ROBOT = UR10e
+
     def __init__(self, rec, payload: float = 0.0, grid: int = GRID):
-        self.ur = UR10e(payload=payload)
+        self.ur = self.ROBOT(payload=payload)
         self.kt = fit_kt(rec)
         self.grid = grid
         self._cache = {}          # key -> (s_grid, M_grid, g_grid)
@@ -168,6 +173,12 @@ class UR10eDynamics(Dynamics):
         return tau / self.kt
 
 
+class UR5eDynamics(UR10eDynamics):
+    """The same torque model on a UR5e (``utils.UR5e`` parameters)."""
+
+    ROBOT = UR5e
+
+
 def default_dynamics(rec) -> Dynamics:
     """The dynamics model the pipeline uses. Swap the return to change it globally."""
-    return UR10eDynamics(rec)
+    return UR5eDynamics(rec)
